@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Interactive Data Dashboard — Animated Charts & Real-Time Updates</title>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#ff7a59; --muted:#9aa4b2; --glass: rgba(255,255,255,0.03);
+      --gap:18px; --radius:14px;
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%;}
+    body{
+      margin:0; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;
+      background: linear-gradient(180deg,#071021 0%, #071726 60%); color:#dbe6ef; padding:20px; -webkit-font-smoothing:antialiased;
+    }
+
+    .app{
+      display:grid; grid-template-columns: 260px 1fr; gap:var(--gap); align-items:start; max-width:1200px; margin:0 auto;
+    }
+
+    /* Sidebar */
+    .sidebar{
+      position:sticky; top:20px; height:calc(100vh - 40px); background:var(--card); padding:18px; border-radius:12px; box-shadow: 0 6px 20px rgba(2,6,23,0.6);
+    }
+    .brand{display:flex; gap:12px; align-items:center; margin-bottom:18px}
+    .brand .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#ffd27d);display:flex;align-items:center;justify-content:center;font-weight:700;color:#06101b}
+    .nav{display:flex;flex-direction:column;gap:6px}
+    .nav button{background:transparent;border:0;color:var(--muted);text-align:left;padding:10px;border-radius:8px;cursor:pointer}
+    .nav button.active{background:linear-gradient(90deg,rgba(255,122,89,0.12),rgba(255,122,89,0.06));color:var(--accent)}
+
+    /* Main area */
+    .main{padding:18px; border-radius:12px; background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));}
+    .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+    .title{font-size:20px;font-weight:600}
+
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+    .card{background:var(--glass); padding:12px;border-radius:12px; box-shadow: 0 6px 18px rgba(2,6,23,0.45);}
+
+    .card.small{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+    .k{font-size:12px;color:var(--muted)}
+    .v{font-size:20px;font-weight:700}
+
+    .charts{display:grid; grid-template-columns:2fr 1fr; gap:14px; margin-top:14px}
+    .chart-card{padding:12px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0.01));}
+
+    canvas{width:100%!important;height:220px!important}
+
+    .controls{display:flex;gap:8px;align-items:center}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;color:var(--muted);cursor:pointer}
+    .btn.primary{border-color:transparent;background:linear-gradient(90deg,var(--accent),#ffd27d);color:#06101b}
+
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+
+    @media (max-width:900px){
+      .app{grid-template-columns:1fr;}
+      .grid{grid-template-columns:repeat(1,1fr)}
+      .charts{grid-template-columns:1fr}
+      canvas{height:180px!important}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><div class="logo">ID</div><div>
+        <div style="font-weight:700">Interactive Dash</div>
+        <div style="font-size:12px;color:var(--muted)">Realtime & Animated</div>
+      </div></div>
+
+      <nav class="nav">
+        <button class="active">Overview</button>
+        <button>Analytics</button>
+        <button>Settings</button>
+        <button>Export</button>
+      </nav>
+
+      <div style="margin-top:18px;color:var(--muted)">
+        <div style="font-size:12px;margin-bottom:6px">Live feed</div>
+        <div id="feed" style="font-size:13px;line-height:1.35;max-height:220px;overflow:auto;padding-right:6px"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="top">
+        <div class="title">Interactive Data Dashboard</div>
+        <div class="controls">
+          <button id="toggleLive" class="btn">Start Live</button>
+          <button id="burst" class="btn">Burst +10</button>
+          <button id="reset" class="btn">Reset</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card small">
+          <div class="k">Active Users</div>
+          <div class="v" id="activeUsers">1,243</div>
+          <div style="font-size:12px;color:var(--muted)">Last updated: <span id="lastUpdate">—</span></div>
+        </div>
+
+        <div class="card small">
+          <div class="k">Throughput (req/s)</div>
+          <div class="v" id="throughput">124</div>
+          <div style="font-size:12px;color:var(--muted)">1-min avg</div>
+        </div>
+
+        <div class="card small">
+          <div class="k">Errors (%)</div>
+          <div class="v" id="errors">0.3%</div>
+          <div style="font-size:12px;color:var(--muted)">rate</div>
+        </div>
+      </div>
+
+      <div class="charts">
+        <div class="chart-card card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div style="font-weight:600">Real-time Traffic</div>
+            <div style="font-size:12px;color:var(--muted)">Last 30 points</div>
+          </div>
+          <canvas id="realtimeChart"></canvas>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="chart-card card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div style="font-weight:600">Request Types</div>
+              <div style="font-size:12px;color:var(--muted)">Animated bars</div>
+            </div>
+            <canvas id="barChart"></canvas>
+          </div>
+
+          <div class="chart-card card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div style="font-weight:600">Health</div>
+              <div style="font-size:12px;color:var(--muted)">uptime / errors</div>
+            </div>
+            <canvas id="doughnutChart" style="height:140px!important"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <footer>Tip: click <strong>Start Live</strong> to simulate real-time updates. Use <strong>Burst +10</strong> to push several points at once.</footer>
+    </main>
+  </div>
+
+  <script>
+    // ----------------------
+    // Helper: random number in range
+    const rand = (min,max) => Math.round(Math.random()*(max-min)+min);
+
+    // UI elements
+    const activeUsersEl = document.getElementById('activeUsers');
+    const throughputEl = document.getElementById('throughput');
+    const errorsEl = document.getElementById('errors');
+    const lastUpdateEl = document.getElementById('lastUpdate');
+    const feedEl = document.getElementById('feed');
+
+    // Chart.js defaults for smooth animations
+    Chart.defaults.font.family = 'Inter, system-ui, -apple-system, Roboto, "Helvetica Neue", Arial';
+    Chart.defaults.animation.duration = 700;
+
+    // ---------- Real-time Line Chart ----------
+    const ctxRt = document.getElementById('realtimeChart');
+    const rtLabels = Array.from({length:30},(_,i)=>'');
+    const rtData = Array.from({length:30},()=>rand(40,120));
+
+    const realtimeChart = new Chart(ctxRt, {
+      type: 'line',
+      data: {
+        labels: rtLabels,
+        datasets: [{
+          label: 'Requests / s',
+          data: rtData,
+          borderWidth: 2,
+          tension: 0.35,
+          pointRadius: 0,
+          fill: true,
+          backgroundColor: 'rgba(255,122,89,0.09)',
+          borderColor: 'rgba(255,122,89,0.9)'
+        }]
+      },
+      options: {
+        responsive:true,
+        maintainAspectRatio:false,
+        scales: { x: {display:false}, y: {grid:{color:'rgba(255,255,255,0.03)'}, beginAtZero:true} },
+        plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false}}
+      }
+    });
+
+    // ---------- Animated Bar Chart ----------
+    const ctxBar = document.getElementById('barChart');
+    const barLabels = ['GET','POST','PUT','DELETE'];
+    let barData = barLabels.map(()=>rand(30,140));
+
+    const barChart = new Chart(ctxBar, {
+      type:'bar',
+      data:{labels:barLabels,datasets:[{label:'Requests',data:barData, borderRadius:6, borderSkipped:false}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
+    });
+
+    // ---------- Doughnut (health) ----------
+    const ctxD = document.getElementById('doughnutChart');
+    let healthGood = 98;
+    let healthBad = 2;
+    const doughnutChart = new Chart(ctxD, {
+      type:'doughnut',
+      data:{labels:['OK','Errors'],datasets:[{data:[healthGood, healthBad], hoverOffset:6}]},
+      options:{cutout:'70%',plugins:{legend:{position:'bottom'}}}
+    });
+
+    // ---------- Live feed & updater ----------
+    let live = false; let intervalId = null;
+
+    function pushFeed(msg){
+      const el = document.createElement('div');
+      el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      feedEl.prepend(el);
+      // keep small
+      if(feedEl.childElementCount>50) feedEl.removeChild(feedEl.lastChild);
+    }
+
+    function updateUIFromData(){
+      // summary numbers derived from realtime dataset
+      const latest = realtimeChart.data.datasets[0].data.slice(-1)[0] || 0;
+      const avg = Math.round(realtimeChart.data.datasets[0].data.reduce((a,b)=>a+b,0)/realtimeChart.data.datasets[0].data.length);
+      activeUsersEl.textContent = (1000 + Math.round(avg*2)).toLocaleString();
+      throughputEl.textContent = avg.toString();
+
+      const errRate = (Math.max(0.1, 100 - healthGood) / 100).toFixed(2);
+      errorsEl.textContent = (parseFloat(errRate)*100).toFixed(1) + '%';
+
+      lastUpdateEl.textContent = new Date().toLocaleTimeString();
+    }
+
+    function stepOnce(simulated=true){
+      // simulate a new measurement
+      const newVal = rand(40,150);
+      // push to realtime chart
+      const ds = realtimeChart.data.datasets[0].data;
+      ds.push(newVal);
+      if(ds.length>30) ds.shift();
+      realtimeChart.update();
+
+      // animate bar chart by random small changes
+      barChart.data.datasets[0].data = barChart.data.datasets[0].data.map(v => Math.max(5, v + rand(-12,20)));
+      barChart.update();
+
+      // update health slightly
+      const change = rand(-1,1);
+      healthGood = Math.max(85, Math.min(100, healthGood + change));
+      healthBad = 100 - healthGood;
+      doughnutChart.data.datasets[0].data = [healthGood, healthBad];
+      doughnutChart.update();
+
+      // push events to feed
+      pushFeed(`Traffic ${newVal} req/s — bar snapshot: [${barChart.data.datasets[0].data.map(n=>Math.round(n)).join(', ')}]`);
+
+      updateUIFromData();
+    }
+
+    // Simulated websocket: starts interval pushing new data every 1s
+    function startLive(){
+      if(live) return;
+      live=true; document.getElementById('toggleLive').textContent='Stop Live';
+      intervalId = setInterval(() => stepOnce(true), 1000);
+      pushFeed('Live simulation started');
+    }
+    function stopLive(){
+      if(!live) return;
+      live=false; document.getElementById('toggleLive').textContent='Start Live';
+      clearInterval(intervalId); intervalId=null;
+      pushFeed('Live simulation stopped');
+    }
+
+    document.getElementById('toggleLive').addEventListener('click', ()=>{
+      if(live) stopLive(); else startLive();
+    });
+
+    document.getElementById('burst').addEventListener('click', ()=>{
+      // push 10 quick points
+      for(let i=0;i<10;i++){ setTimeout(()=>stepOnce(true), i*120); }
+      pushFeed('Burst +10 executed');
+    });
+
+    document.getElementById('reset').addEventListener('click', ()=>{
+      realtimeChart.data.datasets[0].data = Array.from({length:30},()=>rand(40,120));
+      realtimeChart.update();
+      barChart.data.datasets[0].data = barLabels.map(()=>rand(30,140));
+      barChart.update();
+      healthGood = 98; healthBad = 2; doughnutChart.data.datasets[0].data=[healthGood,healthBad]; doughnutChart.update();
+      pushFeed('Dashboard reset'); updateUIFromData();
+    });
+
+    // init
+    updateUIFromData();
+    pushFeed('Dashboard ready — click Start Live');
+
+    // Optional: integrate real websocket (example commented)
+    /*
+    const ws = new WebSocket('wss://your-server.example/stream');
+    ws.onmessage = (evt) => {
+      try{
+        const payload = JSON.parse(evt.data);
+        // assume payload has value, bars, health
+        realtimeChart.data.datasets[0].data.push(payload.value);
+        if(realtimeChart.data.datasets[0].data.length>30) realtimeChart.data.datasets[0].data.shift();
+        realtimeChart.update();
+
+        barChart.data.datasets[0].data = payload.bars;
+        barChart.update();
+
+        healthGood = payload.health || healthGood;
+        doughnutChart.data.datasets[0].data = [healthGood, 100-healthGood];
+        doughnutChart.update();
+
+        pushFeed('Received live data via websocket');
+        updateUIFromData();
+      }catch(e){console.error(e)}
+    };
+    */
+
+  </script>
+</body>
+</html>
